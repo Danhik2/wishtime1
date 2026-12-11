@@ -1,0 +1,88 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WishTime</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--wine:#2a0310;--rose:#a5455f;--pink:#f3c9d0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 10% 30%,#f7c6d2,transparent 45%),radial-gradient(circle at 90% 70%,#e3cdf0,transparent 45%),radial-gradient(circle at 80% 10%,#ffe0cc,transparent 40%),#fdf0f3 fixed;color:#43182a;font:17px/1.6 Nunito,sans-serif;overflow-wrap:anywhere}
+canvas#sky{position:fixed;inset:0;pointer-events:none;z-index:-1}
+header{background:var(--wine);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:4px max(16px,calc(50% - 480px))}header img{width:210px;display:block}
+nav{display:flex;flex-wrap:wrap;gap:8px}nav a{color:var(--pink);text-decoration:none;border:1px solid #7d3a4e;border-radius:99px;padding:6px 16px}
+main{max-width:992px;margin:auto;padding:20px 16px 60px}
+h1,h2,h3{font-family:'Cormorant Garamond',serif;line-height:1.1;margin:.5em 0}h1{font-size:clamp(2.3rem,6vw,3.8rem)}h2{font-size:2rem}
+.hero{background:radial-gradient(circle at 80% 30%,#7a2943,var(--wine) 70%);color:#fbe3e7;border-radius:32px;padding:36px 28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:30px;align-items:center}
+.card{background:linear-gradient(145deg,#fff5f6,var(--pink));color:#6d2539;border-radius:20px;padding:24px;text-align:center;animation:float 5s ease-in-out infinite;box-shadow:0 20px 50px #0007}.card b{font:600 1.9rem 'Cormorant Garamond',serif}
+@keyframes float{50%{transform:translateY(-14px) rotate(1.5deg)}}@media(prefers-reduced-motion:reduce){.card{animation:none}}
+.box{background:#fff;border:1px solid #f0cfd6;border-radius:20px;padding:20px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.grid .box{margin:0;border-top:6px solid var(--rose)}
+label{display:block;font-weight:700;margin-top:12px}input,textarea,select{width:100%;font:inherit;color:inherit;padding:11px;border:1px solid #dfb3bd;border-radius:12px;background:#fffafb}textarea{min-height:120px}
+button,.btn{font:700 15px Nunito,sans-serif;border:0;border-radius:99px;padding:11px 20px;margin:10px 8px 0 0;background:var(--rose);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.alt{background:#f8dde2;color:#6d2539}:focus-visible{outline:3px solid #d9788f}
+img.cover{width:100%;max-height:440px;object-fit:cover;border-radius:22px}.msg{white-space:pre-wrap}.err{color:#b00030;font-weight:700}.center{text-align:center}.role{font-weight:700;color:var(--rose)}
+#party{position:fixed;inset:0;background:var(--wine);color:#f5cfd5;display:grid;place-content:center;text-align:center;padding:30px;z-index:4;overflow:auto}#party p{font:600 clamp(1.5rem,4vw,3rem)/1.3 'Cormorant Garamond',serif}
+header{justify-content:center;flex-direction:column;padding:6px 16px 12px}header img{width:190px;-webkit-mask:radial-gradient(closest-side,#000 72%,#0000);mask:radial-gradient(closest-side,#000 72%,#0000)}
+.hero{background:linear-gradient(135deg,#ffffffe6,#fbdde4e6 60%,#efdcf5e6);color:#5c1f35;border:1px solid #f0cfd6;padding:28px 26px;box-shadow:0 12px 40px #a5455f22}.hero h1{font-size:clamp(1.9rem,3.6vw,2.7rem)}
+.card{background:#fff;box-shadow:0 16px 36px #a5455f33}
+</style></head><body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<header><a href="#/"><img src="/logo.jpg" alt="WishTime"></a><nav><a href="#/">Главная</a><a href="#/cabinet">Организатор</a><a href="#/admin">Администратор</a></nav></header>
+<main id="app"></main>
+<script>
+const app=document.getElementById('app'),OCC=['День рождения','Свадьба','Юбилей','Другой праздник'],ST={pending:'На модерации',approved:'Одобрено',rejected:'Отклонено'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function api(url,data,method){
+  const r=await fetch('/api/'+url,data?{method:method||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});
+  const j=await r.json();if(!r.ok)throw Object.assign(Error(j.error),{status:r.status});return j;
+}
+const $=s=>app.querySelector(s);
+function onSubmit(fn){const f=$('form');f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button');b.disabled=true;$('.err').textContent='';try{await fn(Object.fromEntries(new FormData(f)),e.submitter)}catch(x){$('.err').textContent=x.message}b.disabled=false}}
+let timer;
+const views={
+ async admin(){const d=await api('admin');app.innerHTML=`<p class="role">🛡️ Вы администратор</p><h1>Обзор сервиса</h1><div class="grid">${[['Пользователи',d.users],['Страницы',d.pages.length],['Опубликованы',d.pages.filter(p=>p.published).length],['Пожелания',d.pages.reduce((n,p)=>n+p.wishes,0)]].map(([t,n])=>`<div class="box center"><h2>${n}</h2>${t}</div>`).join('')}</div><h2>Все страницы</h2>${d.pages.map(p=>`<div class="box"><b>${esc(p.title)}</b><br>${esc(p.owner)}, ${p.published?'опубликована':'черновик'}, пожеланий: ${p.wishes}</div>`).join('')||'<p>Страниц пока нет.</p>'}<button id="out">Выйти</button>`;$('#out').onclick=async()=>{await api('logout',{});location.hash='#/'}},
+ home(){const box=(h,t)=>`<div class="box"><h3>${h}</h3><p>${t}</p></div>`;
+  app.innerHTML=`<section class="hero"><div><h1>Пожелания, которые хочется перечитывать</h1><p>Соберите тёплые слова гостей на одной странице и подарите её ссылкой.</p><a class="btn" href="#/cabinet">Создать поздравление</a></div><div class="card" aria-hidden="true">✨<br><b>С днём рождения, Анна!</b><p>«Пусть сбудется всё, что загадано»</p>🎂 💐 🎁</div></section>
+  <h2>Четыре роли</h2><div class="grid">${box('🎀 Организатор','Создаёт и публикует страницу, проверяет пожелания.<br><a class="btn" href="#/cabinet">Войти в кабинет</a>')}${box('💌 Гость','Открывает ссылку для гостей и оставляет пожелание без регистрации.')}${box('🎁 Получатель','Открывает подарочную ссылку и читает поздравление.')}${box('🛡️ Администратор','Видит статистику и список страниц, ничего в них не меняет.<br><a class="btn alt" href="#/admin">Войти</a>')}</div>
+  <h2>Путь поздравления</h2><div class="box"><ol><li><b>Организатор</b> сохраняет черновик с обложкой.</li><li><b>Организатор</b> публикует и отправляет гостям ссылку.</li><li><b>Гости</b> оставляют пожелания.</li><li><b>Организатор</b> одобряет или отклоняет их.</li><li><b>Получатель</b> открывает подарочную ссылку.</li></ol></div>
+  <h2>Для каких праздников</h2><div class="grid">${box('🎂 День рождения','Соберите слова друзей и близких.')}${box('💍 Свадьба','Пожелания молодым от всех гостей.')}${box('🥂 Юбилей','Тёплые воспоминания коллег и семьи.')}</div>
+  <h2>Частые вопросы</h2><div class="box"><details><summary>Кто видит черновик?</summary>Только организатор, который его создал.</details><details><summary>Почему пожелания нет на странице?</summary>Оно ждёт одобрения организатора.</details><details><summary>Что будет после снятия с публикации?</summary>Ссылки закроются, а поздравление и пожелания сохранятся.</details></div>`},
+ login(){app.innerHTML=`<form class="box"><p class="role">🎀 Вы организатор</p><h2>Вход в кабинет</h2><p>Гостям и получателю вход не нужен, им достаточно ссылки.</p><label>Почта<input name="email" type="email" required></label><label>Пароль<input name="password" type="password" minlength="6" required></label><p class="err" role="alert"></p><button>Войти</button><button class="alt" value="register">Зарегистрироваться</button></form>`;
+  onSubmit(async(d,b)=>{await api(b?.value||'login',d);route()})},
+ async cabinet(){const list=await api('pages');
+  app.innerHTML=`<p class="role">🎀 Кабинет организатора</p><h1>Мои поздравления</h1><a class="btn" href="#/edit">Новая страница</a><button class="alt" id="out">Выйти</button>`+(list.length?'':'<p>Пока пусто. Создайте первую страницу.</p>')+list.map(p=>{const link=location.origin+'/#/p/'+p.slug;return`<div class="box"><h2>${esc(p.title)}</h2><p>${esc(p.occasion)}, для: ${esc(p.recipient)}. <b>${p.published?'Опубликовано':'Черновик'}</b></p>${p.published?`<input readonly value="${link}" aria-label="Ссылка"><button data-copy="${link}">Копировать ссылку для гостей</button><a class="btn alt" href="${link}">Страница гостя</a><p>🎁 Подарок получателю:</p><input readonly value="${link.replace('/p/','/gift/')}" aria-label="Подарочная ссылка"><button data-copy="${link.replace('/p/','/gift/')}">Копировать подарочную ссылку</button><a class="btn alt" href="#/gift/${p.slug}">Вид получателя</a>`:`<p>Адрес черновика (гостям закрыт):<br><small>${link}</small></p>`}<a class="btn alt" href="#/edit/${p.id}">Редактировать</a><button data-url="pages/${p.id}/publish" data-pub="${!p.published}">${p.published?'Снять с публикации':'Опубликовать'}</button><h3>Пожелания: ${p.wishes.length}, новых: ${p.wishes.filter(w=>w.status==='pending').length}</h3>${p.wishes.map(w=>`<div class="box"><b>${esc(w.name)}</b> (${ST[w.status]})<div class="msg">${esc(w.text)}</div>${['approved','rejected'].map(s=>w.status===s?'':`<button class="${s==='approved'?'':'alt'}" data-url="pages/${p.id}/wishes/${w.id}" data-st="${s}">${s==='approved'?'Одобрить':'Отклонить'}</button>`).join('')}</div>`).join('')}</div>`}).join('');
+  $('#out').onclick=async()=>{await api('logout',{});location.hash='#/'};
+  app.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='Ссылка скопирована'}catch{b.previousElementSibling.select();b.textContent='Выделено, скопируйте'}});
+  app.querySelectorAll('[data-url]').forEach(b=>b.onclick=async()=>{await api(b.dataset.url,b.dataset.st?{status:b.dataset.st}:{published:b.dataset.pub==='true'});route()})},
+ async edit(id){const p=id?await api('pages/'+id):{};if(!id)await api('pages');let coverData;
+  app.innerHTML=`<form class="box"><h2>${id?'Редактирование':'Новое поздравление'}</h2><label>Повод<select name="occasion">${OCC.map(o=>`<option ${o===p.occasion?'selected':''}>${o}</option>`).join('')}</select></label><label>Имя получателя<input name="recipient" maxlength="60" required value="${esc(p.recipient)}"></label><label>Заголовок<input name="title" maxlength="100" required value="${esc(p.title)}"></label><label>Поздравление<textarea name="message" maxlength="2000" required>${esc(p.message)}</textarea></label><label>Обложка (JPG, PNG, WEBP до 10 МБ). Выберите другой файл, чтобы заменить<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label><img class="cover" id="prev" alt="Предпросмотр обложки" ${p.cover?`src="/covers/${p.cover}"`:'hidden'}><p class="err" role="alert"></p><p id="ok" role="status">${sessionStorage.saved?'Черновик сохранён ✓':''}</p><button>Сохранить</button><a class="btn alt" href="#/cabinet">В кабинет</a></form>`;
+  delete sessionStorage.saved;
+  $('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('.err').textContent='';try{
+    if(!/^image\/(jpeg|png|webp)$/.test(f.type))throw Error('нужен JPG, PNG или WEBP');if(f.size>1e7)throw Error('файл больше 10 МБ');
+    const im=await createImageBitmap(f),k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    coverData=c.toDataURL('image/jpeg',.82);const v=$('#prev');v.src=coverData;v.hidden=false;
+   }catch(x){e.target.value='';$('.err').textContent='Файл не подходит: '+x.message}};
+  onSubmit(async d=>{const r=await api(id?'pages/'+id:'pages',{...d,coverData},id?'PUT':'POST');sessionStorage.saved=1;id?route():location.hash='#/edit/'+r.id})},
+ async gift(slug){await views.p(slug,true)},
+ async p(slug,gift){const p=await api('public/'+slug);
+  app.innerHTML=`<p class="role center">${gift?'🎁 Вы получатель: это поздравление для вас':'💌 Вы гость: оставьте пожелание внизу'}</p><article class="center"><img class="cover" src="/covers/${p.cover}" alt=""><p>${esc(p.occasion)}. Для: <b>${esc(p.recipient)}</b></p><h1>${esc(p.title)}</h1><p class="msg">${esc(p.message)}</p></article><h2>Пожелания гостей</h2>${p.wishes.map(w=>`<div class="box"><div class="msg">${esc(w.text)}</div><b>${esc(w.name)}</b></div>`).join('')||'<p>Одобренных пожеланий пока нет.</p>'}${p.wishes.length?'<button id="show">Праздничный экран</button>':''}<form class="box"><h3>Оставить пожелание</h3><label>Ваше имя<input name="name" maxlength="50" required></label><label>Пожелание<textarea name="text" maxlength="600" required></textarea></label><p class="err" role="alert"></p><p id="ok" role="status"></p><button>Отправить</button></form>`;
+  if(gift)$('form').remove();else onSubmit(async d=>{await api('public/'+slug+'/wishes',d);$('form').reset();$('#ok').textContent='Спасибо! Пожелание ожидает проверки ✨'});
+  const s=$('#show');if(s)s.onclick=()=>{let i=0;const o=document.createElement('div');o.id='party';app.append(o);const next=()=>{const w=p.wishes[i++%p.wishes.length];o.innerHTML=`<p>${esc(w.text)}</p><b>${esc(w.name)}</b><small><br>Нажмите, чтобы закрыть</small>`};next();timer=setInterval(next,6000);o.onclick=()=>{clearInterval(timer);o.remove()}}}
+};
+let turn=0;
+async function route(){clearInterval(timer);const n=++turn;let[,v,a]=location.hash.split('/');v=views[v]?v:'home';
+ try{await views[v](a)}catch(e){if(n!==turn)return;if(e.status===401||(e.status===403&&v==='admin'))views.login();else app.innerHTML=`<div class="box center"><h2>${esc(e.message)}</h2><a class="btn" href="#/">На главную</a></div>`}}
+onhashchange=route;route();
+// живой фон: шары, сердечки, звёзды и падающие звёзды
+const c=document.getElementById('sky'),x=c.getContext('2d');let W,H;
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const size=()=>{W=c.width=innerWidth;H=c.height=innerHeight;if(still)requestAnimationFrame(draw)};
+const items=Array.from({length:48},(_,i)=>({x:i%2?Math.random()*.25:.75+Math.random()*.25,y:Math.random(),r:8+Math.random()*16,s:.4+Math.random()*.8,i}));
+const col=['#e58ca3','#c99ad0','#f0b27f','#d9607f'];
+function draw(t){x.clearRect(0,0,W,H);
+ for(const o of items){const X=o.x*W+Math.sin(t/1300+o.i)*28,Y=((o.y*H-t*o.s/35)%(H+120)+H+120)%(H+120)-60,r=o.r,k=o.i%3;x.save();x.translate(X,Y);x.fillStyle=x.strokeStyle=col[o.i%4];x.globalAlpha=.7;x.beginPath();
+  if(k===0){x.ellipse(0,0,r,r*1.25,0,0,7);x.fill();x.beginPath();x.moveTo(0,r*1.25);x.quadraticCurveTo(r*.6*Math.sin(t/500+o.i),r*2,0,r*2.8);x.stroke();x.fillStyle='#fff8';x.beginPath();x.ellipse(-r*.35,-r*.45,r*.2,r*.35,.6,0,7);x.fill()}
+  else if(k===1){x.moveTo(0,r*.8);x.bezierCurveTo(-r*1.6,-r*.3,-r*.6,-r*1.3,0,-r*.4);x.bezierCurveTo(r*.6,-r*1.3,r*1.6,-r*.3,0,r*.8);x.fill()}
+  else{x.globalAlpha=.4+.6*Math.abs(Math.sin(t/600+o.i));x.moveTo(0,-r);for(const[dx,dy]of[[r,0],[0,r],[-r,0],[0,-r]])x.quadraticCurveTo(0,0,dx,dy);x.fill()}
+  x.restore()}
+ const f=(t%4000)/900;if(f<1&&!still){const X=W*(.1+f*.6),Y=H*(.05+f*.3),g=x.createLinearGradient(X-160,Y-80,X,Y);g.addColorStop(0,'#fff0');g.addColorStop(1,'#d9607f');x.strokeStyle=g;x.lineWidth=3;x.beginPath();x.moveTo(X-160,Y-80);x.lineTo(X,Y);x.stroke();x.lineWidth=1}
+ if(!still)requestAnimationFrame(draw)}
+onresize=size;size();if(!still)requestAnimationFrame(draw);
+</script></body></html>
